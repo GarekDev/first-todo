@@ -27,8 +27,10 @@ data class TaskItem(
     val projectColor: Int?,
     val tags: List<Tag>,
     val position: Int,
+    val notes: String = "",
 )
 
 const val INBOX_NAME = "Bandeja"
+const val NOTE_LIMIT = 500
 
 fun TaskItem.listName(): String = projectName

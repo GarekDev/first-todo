@@ -11,8 +11,19 @@ fun pendingFirst(tasks: List<TaskItem>): List<TaskItem> {
     )
 }
 
-fun tasksForDay(tasks: List<TaskItem>, day: LocalDate): List<TaskItem> {
-    return pendingFirst(tasks.filter { it.day == day })
+fun homeDay(task: TaskItem, today: LocalDate): LocalDate? {
+    val date = task.day ?: return null
+    return if (!task.done && date.isBefore(today)) today else date
+}
+
+fun isOverdue(task: TaskItem, today: LocalDate): Boolean {
+    val date = task.day ?: return false
+    return !task.done && date.isBefore(today)
+}
+
+fun tasksForDay(tasks: List<TaskItem>, day: LocalDate, today: LocalDate = day): List<TaskItem> {
+    return pendingFirst(tasks.filter { homeDay(it, today) == day })
+        .sortedBy { !isOverdue(it, today) }
 }
 
 fun inboxTasks(tasks: List<TaskItem>): List<TaskItem> {
@@ -48,13 +59,18 @@ data class WidgetLine(
 )
 
 fun widgetLines(tasks: List<TaskItem>, today: LocalDate): List<WidgetLine> {
-    return section(tasks, today, "Hoy") + section(tasks, today.plusDays(1), "Mañana")
+    return section(tasks, today, today, "Hoy") + section(tasks, today.plusDays(1), today, "Mañana")
 }
 
-private fun section(tasks: List<TaskItem>, day: LocalDate, label: String): List<WidgetLine> {
+private fun section(tasks: List<TaskItem>, day: LocalDate, today: LocalDate, label: String): List<WidgetLine> {
     val pending = tasks
-        .filter { it.day == day && !it.done }
-        .sortedWith(compareBy<TaskItem> { it.timeMinutes ?: Int.MAX_VALUE }.thenBy { it.position }.thenBy { it.id })
+        .filter { homeDay(it, today) == day && !it.done }
+        .sortedWith(
+            compareBy<TaskItem> { !isOverdue(it, today) }
+                .thenBy { it.timeMinutes ?: Int.MAX_VALUE }
+                .thenBy { it.position }
+                .thenBy { it.id },
+        )
     val header = WidgetLine(taskId = null, title = label, header = true)
     if (pending.isEmpty()) {
         return listOf(header, WidgetLine(taskId = null, title = "Nada pendiente", header = false))

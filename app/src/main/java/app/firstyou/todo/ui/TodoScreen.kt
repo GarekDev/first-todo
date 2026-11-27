@@ -94,15 +94,33 @@ fun TodoScreen(state: TodoUi, viewModel: TodoViewModel) {
     }
     if (state.quick) {
         ModalBottomSheet(onDismissRequest = viewModel::closeQuick) {
-            QuickAddSheet(state.projects, state.quickDay, state.quickProject, viewModel::addQuick)
+            QuickAddSheet(
+                projects = state.projects,
+                tags = state.tags,
+                initialDay = state.quickDay,
+                initialProject = state.quickProject,
+                onAdd = { text, day, project, notes, tagIds ->
+                    viewModel.addQuick(text, day, project, notes, tagIds)
+                },
+                onCreateTag = viewModel::createTag,
+                onDeleteTag = viewModel::deleteTag,
+                onRecolor = viewModel::recolorTag,
+            )
         }
     }
     val editing = state.tasks.find { it.id == state.editingId }
     if (editing != null) {
         ModalBottomSheet(onDismissRequest = viewModel::closeTask) {
-            TaskDetailSheet(editing, state.projects, state.tags, viewModel::saveTask) {
-                viewModel.delete(editing.id)
-            }
+            TaskDetailSheet(
+                editing,
+                state.projects,
+                state.tags,
+                viewModel::saveTask,
+                { viewModel.delete(editing.id) },
+                viewModel::createTag,
+                viewModel::recolorTag,
+                viewModel::deleteTag,
+            )
         }
     }
     state.notice?.let { text ->
@@ -119,14 +137,16 @@ fun TodoScreen(state: TodoUi, viewModel: TodoViewModel) {
 private fun Board(state: TodoUi, viewModel: TodoViewModel, modifier: Modifier) {
     when (state.place) {
         Place.PLANNER -> PlannerPane(
-            day = state.plannerDay,
+            focus = state.plannerDay,
             tasks = state.tasks,
             capacity = state.settings.capacityMinutes,
             onPick = viewModel::selectPlanner,
+            onFocus = viewModel::focusPlanner,
             onAdd = { viewModel.openQuick(it, null) },
             onToggle = viewModel::toggle,
             onOpen = { viewModel.openTask(it.id) },
             onReorder = viewModel::reorder,
+            onPlace = viewModel::place,
             modifier = modifier,
         )
         Place.CALENDAR -> CalendarPane(
@@ -138,6 +158,7 @@ private fun Board(state: TodoUi, viewModel: TodoViewModel, modifier: Modifier) {
             onToggle = viewModel::toggle,
             onOpen = { viewModel.openTask(it.id) },
             onReorder = viewModel::reorder,
+            onPlace = viewModel::place,
             modifier = modifier,
         )
         Place.SETTINGS -> Column(modifier.verticalScroll(rememberScrollState())) {
@@ -164,6 +185,7 @@ private fun Board(state: TodoUi, viewModel: TodoViewModel, modifier: Modifier) {
                 onToggle = viewModel::toggle,
                 onOpen = { viewModel.openTask(it.id) },
                 onReorder = viewModel::reorder,
+                onPlace = viewModel::place,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -173,6 +195,7 @@ private fun Board(state: TodoUi, viewModel: TodoViewModel, modifier: Modifier) {
             onToggle = viewModel::toggle,
             onOpen = { viewModel.openTask(it.id) },
             onReorder = viewModel::reorder,
+            onPlace = viewModel::place,
             modifier = modifier,
         )
     }

@@ -30,6 +30,7 @@ data class BackupTask(
     val durationMinutes: Int? = null,
     val projectId: Long? = null,
     val position: Int,
+    val notes: String = "",
 )
 
 @Serializable

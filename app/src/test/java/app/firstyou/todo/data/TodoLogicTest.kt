@@ -93,6 +93,17 @@ class TodoLogicTest {
         assertEquals(listOf("Hoy", "Nada pendiente", "Mañana", "Nada pendiente"), lines.map { it.title })
     }
 
+    @Test
+    fun overdueTaskShowsOnTodayUntilItIsPlaced() {
+        val late = task(1, "Atrasada", day = today.minusDays(1))
+        val done = task(2, "Hecha", day = today.minusDays(1), done = true)
+        assertEquals(listOf("Atrasada"), tasksForDay(listOf(late, done), today, today).map { it.title })
+        assertEquals(listOf("Hecha"), tasksForDay(listOf(late, done), today.minusDays(1), today).map { it.title })
+        assertEquals(true, isOverdue(late, today))
+        val lines = widgetLines(listOf(late), today)
+        assertEquals(listOf("Hoy", "Atrasada", "Mañana", "Nada pendiente"), lines.map { it.title })
+    }
+
     private fun task(
         id: Long,
         title: String,

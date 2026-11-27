@@ -85,6 +85,10 @@ class TodoViewModel(
         _state.update { it.copy(plannerDay = day, place = Place.PLANNER) }
     }
 
+    fun focusPlanner(day: LocalDate) {
+        _state.update { if (it.plannerDay == day) it else it.copy(plannerDay = day) }
+    }
+
     fun shiftMonth(by: Int) {
         _state.update { it.copy(month = it.month.plusMonths(by.toLong())) }
     }
@@ -117,14 +121,14 @@ class TodoViewModel(
         _state.update { it.copy(quick = false) }
     }
 
-    fun addQuick(raw: String, day: LocalDate?, projectId: Long?) {
+    fun addQuick(raw: String, day: LocalDate?, projectId: Long?, notes: String = "", tagIds: Set<Long> = emptySet()) {
         val parsed = parseQuickAdd(raw)
         if (parsed.title.isBlank()) {
             _state.update { it.copy(notice = "Escribe un título") }
             return
         }
         viewModelScope.launch {
-            repository.addTask(parsed, day, projectId)
+            repository.addTask(parsed, day, projectId, notes, tagIds)
             _state.update { it.copy(quick = false) }
         }
     }
@@ -143,7 +147,25 @@ class TodoViewModel(
     }
 
     fun toggle(task: TaskItem) {
-        viewModelScope.launch { repository.setDone(task.id, !task.done) }
+        viewModelScope.launch { repository.toggle(task.id) }
+    }
+
+    fun place(task: TaskItem, day: LocalDate) {
+        viewModelScope.launch { repository.place(task.id, day) }
+    }
+
+    fun createTag(name: String, color: Int, then: (Tag) -> Unit) {
+        viewModelScope.launch {
+            repository.createTag(name, color)?.let(then)
+        }
+    }
+
+    fun recolorTag(tag: Tag, color: Int) {
+        viewModelScope.launch { repository.recolorTag(tag.id, color) }
+    }
+
+    fun deleteTag(id: Long) {
+        viewModelScope.launch { repository.deleteTag(id) }
     }
 
     fun delete(id: Long) {

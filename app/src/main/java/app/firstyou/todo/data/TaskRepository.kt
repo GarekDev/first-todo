@@ -51,13 +51,20 @@ class TaskRepository(
                         projectColor = project?.color,
                         tags = tagsOf[task.id].orEmpty().filterNotNull().map { Tag(it.id, it.name, it.color) },
                         position = task.position,
+                        notes = task.notes,
                     )
                 },
             )
         }
     }
 
-    suspend fun addTask(parsed: ParsedTask, day: java.time.LocalDate?, projectId: Long?) {
+    suspend fun addTask(
+        parsed: ParsedTask,
+        day: java.time.LocalDate?,
+        projectId: Long?,
+        notes: String = "",
+        extraTagIds: Set<Long> = emptySet(),
+    ) {
         if (parsed.title.isBlank()) return
         val tagIds = parsed.tagNames.map { findOrCreateTag(it) }
         val id = tasks.insert(
@@ -67,9 +74,10 @@ class TaskRepository(
                 timeMinutes = parsed.timeMinutes,
                 projectId = projectId,
                 position = tasks.maxPosition() + 1,
+                notes = notes.take(NOTE_LIMIT),
             ),
         )
-        tagIds.forEach { links.insert(TaskTagEntity(id, it)) }
+        (tagIds + extraTagIds).distinct().forEach { links.insert(TaskTagEntity(id, it)) }
         changed()
     }
 
@@ -83,6 +91,7 @@ class TaskRepository(
                 timeMinutes = task.timeMinutes,
                 durationMinutes = task.durationMinutes,
                 projectId = task.projectId,
+                notes = task.notes.take(NOTE_LIMIT),
             ),
         )
         links.clearTask(task.id)
@@ -94,6 +103,19 @@ class TaskRepository(
         val current = tasks.get(id) ?: return
         if (current.done == done) return
         tasks.update(current.copy(done = done))
+        changed()
+    }
+
+    suspend fun toggle(id: Long) {
+        val current = tasks.get(id) ?: return
+        tasks.update(current.copy(done = !current.done))
+        changed()
+    }
+
+    suspend fun place(id: Long, day: java.time.LocalDate) {
+        val current = tasks.get(id) ?: return
+        if (current.day == day) return
+        tasks.update(current.copy(day = day))
         changed()
     }
 
@@ -133,6 +155,32 @@ class TaskRepository(
 
     suspend fun addTag(name: String): Long = findOrCreateTag(name).also { changed() }
 
+    suspend fun createTag(name: String, color: Int): Tag? {
+        val clean = name.trim().removePrefix("#")
+        if (clean.isEmpty()) return null
+        val existing = tags.byName(clean)
+        if (existing != null) {
+            if (existing.color != color) tags.update(existing.copy(color = color))
+            changed()
+            return Tag(existing.id, existing.name, color)
+        }
+        val id = tags.insert(TagEntity(name = clean, color = color))
+        changed()
+        return Tag(id, clean, color)
+    }
+
+    suspend fun recolorTag(id: Long, color: Int) {
+        val current = tags.all().find { it.id == id } ?: return
+        if (current.color == color) return
+        tags.update(current.copy(color = color))
+        changed()
+    }
+
+    suspend fun deleteTag(id: Long) {
+        tags.delete(id)
+        changed()
+    }
+
     suspend fun snapshot(): BackupFile {
         val projectRows = projects.all()
         val tagRows = tags.all()
@@ -151,6 +199,7 @@ class TaskRepository(
                     durationMinutes = it.durationMinutes,
                     projectId = it.projectId,
                     position = it.position,
+                    notes = it.notes,
                 )
             },
             links = linkRows.map { BackupLink(it.taskId, it.tagId) },
@@ -178,6 +227,7 @@ class TaskRepository(
                         durationMinutes = it.durationMinutes,
                         projectId = it.projectId,
                         position = it.position,
+                        notes = it.notes,
                     ),
                 )
             }

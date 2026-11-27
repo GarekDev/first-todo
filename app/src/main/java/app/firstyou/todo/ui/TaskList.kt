@@ -2,6 +2,7 @@ package app.firstyou.todo.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -40,15 +42,19 @@ import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationExceptio
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.firstyou.todo.data.TaskItem
 import app.firstyou.todo.data.formatTime
+import app.firstyou.todo.data.isOverdue
+import java.time.LocalDate
 import kotlin.math.abs
 
 private val RowHeight = 68.dp
 private val CheckWidth = 48.dp
+private val Overdue = Color(0xFFB86B6B)
 
 @Composable
 fun TaskList(
@@ -57,8 +63,11 @@ fun TaskList(
     onToggle: (TaskItem) -> Unit,
     onOpen: (TaskItem) -> Unit,
     onReorder: (List<Long>) -> Unit,
+    onPlace: (TaskItem, LocalDate) -> Unit = { _, _ -> },
+    today: LocalDate = LocalDate.now(),
     modifier: Modifier = Modifier,
     scrolling: Boolean = true,
+    centerEmpty: Boolean = false,
 ) {
     val density = LocalDensity.current
     val rowPx = with(density) { RowHeight.toPx() }
@@ -86,7 +95,10 @@ fun TaskList(
             Text(
                 text = empty,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 28.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = if (centerEmpty) 8.dp else 28.dp),
+                textAlign = if (centerEmpty) TextAlign.Center else TextAlign.Start,
             )
         }
         shown.forEach { task ->
@@ -96,7 +108,10 @@ fun TaskList(
                     task = task,
                     lifted = lifted,
                     offset = if (lifted) dragOffset else 0f,
-                    onGesture = { checkPx ->
+                    overdue = isOverdue(task, today),
+                    onToggle = { onToggle(task) },
+                    onPlace = { onPlace(task, today) },
+                    onGesture = {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             var tapped = false
@@ -119,8 +134,7 @@ fun TaskList(
                                 }
                             } catch (_: PointerEventTimeoutCancellationException) {
                             }
-                            if (tapped && down.position.x <= checkPx) onToggle(task)
-                            else if (tapped) onOpen(task)
+                            if (tapped) onOpen(task)
                             if (tapped || movedAway) return@awaitEachGesture
                             orderIds = currentIds.value
                             dragId = task.id
@@ -156,7 +170,7 @@ fun TaskList(
                 )
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(if (centerEmpty) 8.dp else 24.dp))
     }
 }
 
@@ -165,8 +179,16 @@ private fun TaskRow(
     task: TaskItem,
     lifted: Boolean,
     offset: Float,
-    onGesture: suspend androidx.compose.ui.input.pointer.PointerInputScope.(Float) -> Unit,
+    overdue: Boolean,
+    onToggle: () -> Unit,
+    onPlace: () -> Unit,
+    onGesture: suspend androidx.compose.ui.input.pointer.PointerInputScope.() -> Unit,
 ) {
+    val ink = when {
+        task.done -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+        overdue -> Overdue
+        else -> MaterialTheme.colorScheme.onSurface
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -177,38 +199,57 @@ private fun TaskRow(
                 shadowElevation = if (lifted) 8.dp.toPx() else 0f
             }
             .background(if (lifted) MaterialTheme.colorScheme.surface else Color.Transparent)
-            .pointerInput(task.id) { onGesture(CheckWidth.toPx()) }
-            .padding(horizontal = 8.dp),
+            .padding(end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier.width(CheckWidth),
+            modifier = Modifier
+                .width(CheckWidth)
+                .fillMaxHeight()
+                .clickable(onClick = onToggle),
             contentAlignment = Alignment.Center,
         ) {
             CheckBox(done = task.done, color = task.projectColor)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+        Column(
+            Modifier
+                .weight(1f)
+                .pointerInput(task.id) { onGesture() },
+            verticalArrangement = Arrangement.Center,
+        ) {
             Text(
                 text = task.title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (task.done) 0.4f else 1f),
+                color = ink,
                 style = MaterialTheme.typography.bodyLarge,
             )
             Text(
-                text = task.projectName,
+                text = if (overdue) "Pasada · ${task.projectName}" else task.projectName,
                 maxLines = 1,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (task.done) 0.4f else 1f),
+                color = if (overdue) Overdue.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (task.done) 0.4f else 1f),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-        if (task.timeMinutes != null) {
-            Text(
-                text = formatTime(task.timeMinutes),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(end = 12.dp),
-            )
+        Column(horizontalAlignment = Alignment.End) {
+            if (task.timeMinutes != null) {
+                Text(
+                    text = formatTime(task.timeMinutes),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            }
+            if (overdue) {
+                Text(
+                    text = "A este día",
+                    color = Overdue,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier
+                        .clickable(onClick = onPlace)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
         }
     }
 }
