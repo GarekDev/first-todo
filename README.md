@@ -1,13 +1,9 @@
 # First To-Do
 
-## Qué es
+Lista de tareas para Android. Se queda en el teléfono.
 
-Este repositorio es para la app de tareas de First You. Aún no hay app.
+Hoy, la bandeja, un planificador por días y un calendario. El widget muestra lo que falta hoy y mañana. No hay cuenta, anuncios ni servidor.
 
-## Qué no comparte
+El archivo `first-todo-backup.json` guarda las tareas, los proyectos y las etiquetas. Se crea desde Ajustes.
 
-No usa la base de datos de First Habits. Cuando se construya, será otro proyecto de Android.
-
-## Licencia
-
-MIT. El texto está en `LICENSE`.
+MIT.

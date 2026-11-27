@@ -1,0 +1,30 @@
+[
+    {
+        "merged": "app.firstyou.todo.app-debug-58:/drawable_ic_launcher_foreground.xml.flat",
+        "source": "app.firstyou.todo.app-main-60:/drawable/ic_launcher_foreground.xml"
+    },
+    {
+        "merged": "app.firstyou.todo.app-debug-58:/mipmap-anydpi_ic_launcher_round.xml.flat",
+        "source": "app.firstyou.todo.app-main-60:/mipmap-anydpi/ic_launcher_round.xml"
+    },
+    {
+        "merged": "app.firstyou.todo.app-debug-58:/xml_pending_widget_info.xml.flat",
+        "source": "app.firstyou.todo.app-main-60:/xml/pending_widget_info.xml"
+    },
+    {
+        "merged": "app.firstyou.todo.app-debug-58:/xml_data_extraction_rules.xml.flat",
+        "source": "app.firstyou.todo.app-main-60:/xml/data_extraction_rules.xml"
+    },
+    {
+        "merged": "app.firstyou.todo.app-debug-58:/mipmap-anydpi_ic_launcher.xml.flat",
+        "source": "app.firstyou.todo.app-main-60:/mipmap-anydpi/ic_launcher.xml"
+    },
+    {
+        "merged": "app.firstyou.todo.app-debug-58:/drawable_ic_launcher_background.xml.flat",
+        "source": "app.firstyou.todo.app-main-60:/drawable/ic_launcher_background.xml"
+    },
+    {
+        "merged": "app.firstyou.todo.app-debug-58:/xml_backup_rules.xml.flat",
+        "source": "app.firstyou.todo.app-main-60:/xml/backup_rules.xml"
+    }
+]

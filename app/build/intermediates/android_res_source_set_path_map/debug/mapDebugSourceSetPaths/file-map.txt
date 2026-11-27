@@ -1,0 +1,8 @@
+app.firstyou.todo.app-pngs-0 C:\Users\Adriotto\Documents\dev\first_you\to_do\app\build\generated\res\pngs\debug
+app.firstyou.todo.app-updated_navigation_xml-1 C:\Users\Adriotto\Documents\dev\first_you\to_do\app\build\generated\updated_navigation_xml\debug
+app.firstyou.todo.app-packageDebugResources-2 C:\Users\Adriotto\Documents\dev\first_you\to_do\app\build\intermediates\incremental\debug\packageDebugResources\merged.dir
+app.firstyou.todo.app-packageDebugResources-3 C:\Users\Adriotto\Documents\dev\first_you\to_do\app\build\intermediates\incremental\debug\packageDebugResources\stripped.dir
+app.firstyou.todo.app-debug-4 C:\Users\Adriotto\Documents\dev\first_you\to_do\app\build\intermediates\merged_res\debug\mergeDebugResources
+app.firstyou.todo.app-debug-5 C:\Users\Adriotto\Documents\dev\first_you\to_do\app\src\debug\res
+app.firstyou.todo.app-main-6 C:\Users\Adriotto\Documents\dev\first_you\to_do\app\src\main\res
+gradleHome-0 C:\Users\Adriotto\.gradle

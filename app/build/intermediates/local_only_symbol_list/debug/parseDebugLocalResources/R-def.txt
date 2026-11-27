@@ -1,0 +1,14 @@
+R_DEF: Internal format may change without notice
+local
+drawable ic_launcher_background
+drawable ic_launcher_foreground
+mipmap ic_launcher
+mipmap ic_launcher_round
+string app_name
+string widget_description
+string widget_label
+style Theme.FirstTodo
+style Theme.FirstTodo.WidgetConfig
+xml backup_rules
+xml data_extraction_rules
+xml pending_widget_info

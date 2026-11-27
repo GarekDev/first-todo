@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.FirstTodo" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.FirstTodo.WidgetConfig" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#121212</item>
+        <item name="android:textColor">#F2F2F2</item>
+        <item name="android:textColorPrimary">#F2F2F2</item>
+        <item name="android:textColorSecondary">#C8C8C8</item>
+    </style>
+</resources>

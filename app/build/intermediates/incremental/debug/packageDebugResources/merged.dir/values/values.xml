@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">First To-Do</string>
+    <string name="widget_description">Tareas de hoy y de mañana</string>
+    <string name="widget_label">Pendientes</string>
+    <style name="Theme.FirstTodo" parent="android:Theme.Material.NoActionBar"/>
+    <style name="Theme.FirstTodo.WidgetConfig" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#121212</item>
+        <item name="android:textColor">#F2F2F2</item>
+        <item name="android:textColorPrimary">#F2F2F2</item>
+        <item name="android:textColorSecondary">#C8C8C8</item>
+    </style>
+</resources>

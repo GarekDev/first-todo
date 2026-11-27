@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.firstyou.todo.data.TodoLogicTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-11-27T05:33:16.729Z" hostname="LUNA" time="0.12">
+  <properties/>
+  <testcase name="widgetGroupsTodayAndTomorrowAndSkipsDone" classname="app.firstyou.todo.data.TodoLogicTest" time="0.05"/>
+  <testcase name="inboxKeepsUndatedAndDatedTasksWithoutAProject" classname="app.firstyou.todo.data.TodoLogicTest" time="0.003"/>
+  <testcase name="quickAddDropsAnImpossibleHour" classname="app.firstyou.todo.data.TodoLogicTest" time="0.043"/>
+  <testcase name="widgetSaysNothingPendingWhenTheDayIsEmpty" classname="app.firstyou.todo.data.TodoLogicTest" time="0.002"/>
+  <testcase name="plannedMinutesIgnoreDoneTasksAndMissingDurations" classname="app.firstyou.todo.data.TodoLogicTest" time="0.006"/>
+  <testcase name="todayIncludesInboxTasksDatedToday" classname="app.firstyou.todo.data.TodoLogicTest" time="0.0"/>
+  <testcase name="quickAddAcceptsHourWithoutMinutes" classname="app.firstyou.todo.data.TodoLogicTest" time="0.0"/>
+  <testcase name="quickAddSplitsTitleTagsAndTime" classname="app.firstyou.todo.data.TodoLogicTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
