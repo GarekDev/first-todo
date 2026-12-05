@@ -76,12 +76,14 @@ fun TodoScreen(state: TodoUi, viewModel: TodoViewModel) {
             bottomBar = { BottomBar(state, viewModel) },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                Text(
-                    text = screenTitle(state),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                )
+                if (state.place != Place.PLANNER) {
+                    Text(
+                        text = screenTitle(state),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    )
+                }
                 if (state.loading) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
@@ -139,7 +141,6 @@ private fun Board(state: TodoUi, viewModel: TodoViewModel, modifier: Modifier) {
         Place.PLANNER -> PlannerPane(
             focus = state.plannerDay,
             tasks = state.tasks,
-            capacity = state.settings.capacityMinutes,
             onPick = viewModel::selectPlanner,
             onFocus = viewModel::focusPlanner,
             onAdd = { viewModel.openQuick(it, null) },

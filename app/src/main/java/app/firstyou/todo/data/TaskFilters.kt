@@ -1,6 +1,9 @@
 package app.firstyou.todo.data
 
 import java.time.LocalDate
+import java.time.ZoneId
+
+fun localToday(zone: ZoneId = ZoneId.systemDefault()): LocalDate = LocalDate.now(zone)
 
 fun pendingFirst(tasks: List<TaskItem>): List<TaskItem> {
     return tasks.sortedWith(
@@ -23,7 +26,6 @@ fun isOverdue(task: TaskItem, today: LocalDate): Boolean {
 
 fun tasksForDay(tasks: List<TaskItem>, day: LocalDate, today: LocalDate = day): List<TaskItem> {
     return pendingFirst(tasks.filter { homeDay(it, today) == day })
-        .sortedBy { !isOverdue(it, today) }
 }
 
 fun inboxTasks(tasks: List<TaskItem>): List<TaskItem> {

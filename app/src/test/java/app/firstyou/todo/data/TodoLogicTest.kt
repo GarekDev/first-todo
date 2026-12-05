@@ -100,6 +100,9 @@ class TodoLogicTest {
         assertEquals(listOf("Atrasada"), tasksForDay(listOf(late, done), today, today).map { it.title })
         assertEquals(listOf("Hecha"), tasksForDay(listOf(late, done), today.minusDays(1), today).map { it.title })
         assertEquals(true, isOverdue(late, today))
+        val fresh = task(3, "Nueva", day = today, position = 1)
+        val older = late.copy(position = 2)
+        assertEquals(listOf("Nueva", "Atrasada"), tasksForDay(listOf(older, fresh), today, today).map { it.title })
         val lines = widgetLines(listOf(late), today)
         assertEquals(listOf("Hoy", "Atrasada", "Mañana", "Nada pendiente"), lines.map { it.title })
     }

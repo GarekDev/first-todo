@@ -1,5 +1,8 @@
 package app.firstyou.todo.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,22 +32,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.firstyou.todo.data.TaskItem
@@ -54,7 +64,6 @@ import kotlin.math.abs
 
 private val RowHeight = 68.dp
 private val CheckWidth = 48.dp
-private val Overdue = Color(0xFFB86B6B)
 
 @Composable
 fun TaskList(
@@ -68,12 +77,25 @@ fun TaskList(
     modifier: Modifier = Modifier,
     scrolling: Boolean = true,
     centerEmpty: Boolean = false,
+    groupByDone: Boolean = true,
+    originDay: LocalDate? = null,
+    onFinger: ((Float) -> LocalDate?)? = null,
+    onCarry: (TaskItem?) -> Unit = {},
+    onDropDay: (TaskItem, LocalDate) -> Unit = { _, _ -> },
 ) {
     val density = LocalDensity.current
+    val viewConfig = LocalViewConfiguration.current
     val rowPx = with(density) { RowHeight.toPx() }
+    val holdMillis = viewConfig.longPressTimeoutMillis
+    val holdSlop = viewConfig.touchSlop * 2f
     var dragId by remember { mutableStateOf<Long?>(null) }
-    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    var boxTop by remember { mutableFloatStateOf(0f) }
+    var slotTop by remember { mutableFloatStateOf(0f) }
     var orderIds by remember { mutableStateOf<List<Long>?>(null) }
+    var restIndex by remember { mutableIntStateOf(0) }
+    var insertAt by remember { mutableIntStateOf(0) }
+    var landed by remember { mutableStateOf<LocalDate?>(null) }
     val shown = remember(tasks, orderIds) {
         val ids = orderIds ?: return@remember tasks
         val byId = tasks.associateBy { it.id }
@@ -86,10 +108,17 @@ fun TaskList(
     LaunchedEffect(tasks.map { it.id }, dragId) {
         if (dragId == null && orderIds != null && tasks.map { it.id } == orderIds) orderIds = null
     }
+    Box(modifier.onGloballyPositioned { boxTop = it.positionInRoot().y }) {
     Column(
-        modifier = modifier.then(
-            if (scrolling) Modifier.verticalScroll(scroll, enabled = dragId == null) else Modifier,
-        ),
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (scrolling) {
+                    Modifier.fillMaxHeight().verticalScroll(scroll, enabled = dragId == null)
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         if (shown.isEmpty()) {
             Text(
@@ -101,76 +130,86 @@ fun TaskList(
                 textAlign = if (centerEmpty) TextAlign.Center else TextAlign.Start,
             )
         }
-        shown.forEach { task ->
+        shown.forEachIndexed { index, task ->
             androidx.compose.runtime.key(task.id) {
                 val lifted = task.id == dragId
+                val shift = when {
+                    dragId == null || index == restIndex -> 0.dp
+                    insertAt > restIndex && index in (restIndex + 1)..insertAt -> -RowHeight
+                    insertAt < restIndex && index in insertAt until restIndex -> RowHeight
+                    else -> 0.dp
+                }
                 TaskRow(
                     task = task,
                     lifted = lifted,
-                    offset = if (lifted) dragOffset else 0f,
+                    hidden = lifted,
                     overdue = isOverdue(task, today),
+                    shift = shift,
+                    moving = dragId != null,
+                    holdMillis = holdMillis,
+                    holdSlop = holdSlop,
                     onToggle = { onToggle(task) },
                     onPlace = { onPlace(task, today) },
-                    onGesture = {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            var tapped = false
-                            var movedAway = false
-                            try {
-                                withTimeout(viewConfiguration.longPressTimeoutMillis) {
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!change.pressed) {
-                                            tapped = true
-                                            break
-                                        }
-                                        val moved = change.position - down.position
-                                        if (abs(moved.x) > viewConfiguration.touchSlop || abs(moved.y) > viewConfiguration.touchSlop) {
-                                            movedAway = true
-                                            break
-                                        }
-                                    }
-                                }
-                            } catch (_: PointerEventTimeoutCancellationException) {
-                            }
-                            if (tapped) onOpen(task)
-                            if (tapped || movedAway) return@awaitEachGesture
-                            orderIds = currentIds.value
-                            dragId = task.id
-                            dragOffset = 0f
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) {
-                                    change.consume()
-                                    break
-                                }
-                                change.consume()
-                                dragOffset += change.positionChange().y
-                                val ids = orderIds?.toMutableList() ?: continue
-                                val index = ids.indexOf(task.id)
-                                if (index < 0) continue
-                                val flags = doneOf.value
-                                if (dragOffset > rowPx / 2f && index < ids.lastIndex && flags[ids[index]] == flags[ids[index + 1]]) {
-                                    ids.swap(index, index + 1)
-                                    orderIds = ids
-                                    dragOffset -= rowPx
-                                } else if (dragOffset < -rowPx / 2f && index > 0 && flags[ids[index]] == flags[ids[index - 1]]) {
-                                    ids.swap(index, index - 1)
-                                    orderIds = ids
-                                    dragOffset += rowPx
-                                }
-                            }
-                            onReorder(orderIds ?: currentIds.value)
-                            dragId = null
-                            dragOffset = 0f
+                    onOpen = { onOpen(task) },
+                    onSlotTop = { if (index == 0) slotTop = it },
+                    onLift = { startY ->
+                        val ids = currentIds.value
+                        orderIds = ids
+                        restIndex = ids.indexOf(task.id).coerceAtLeast(0)
+                        insertAt = restIndex
+                        dragId = task.id
+                        landed = null
+                        dragY = startY
+                        onCarry(task)
+                        onFinger?.invoke(startY)
+                    },
+                    onDrag = { finger ->
+                        dragY = finger
+                        val target = onFinger?.invoke(finger)
+                        val left = target != null && originDay != null && target != originDay
+                        val ids = orderIds ?: currentIds.value
+                        if (left) {
+                            landed = target
+                            insertAt = restIndex
+                        } else if (target == originDay || onFinger == null) {
+                            landed = null
+                            val raw = ((finger - slotTop) / rowPx).toInt().coerceIn(0, ids.lastIndex.coerceAtLeast(0))
+                            insertAt = if (groupByDone) sameGroup(ids, doneOf.value, task.id, raw) else raw
                         }
+                    },
+                    onRelease = {
+                        val day = landed
+                        val ids = (orderIds ?: currentIds.value).toMutableList()
+                        if (day != null) {
+                            onDropDay(task, day)
+                            orderIds = null
+                        } else {
+                            val from = ids.indexOf(task.id)
+                            if (from >= 0 && insertAt != from) {
+                                ids.add(insertAt.coerceIn(0, ids.lastIndex), ids.removeAt(from))
+                            }
+                            orderIds = ids
+                            onReorder(ids)
+                        }
+                        onCarry(null)
+                        dragId = null
+                        landed = null
                     },
                 )
             }
         }
         Spacer(Modifier.height(if (centerEmpty) 8.dp else 24.dp))
+    }
+        val dragging = shown.find { it.id == dragId }
+        if (dragging != null && onFinger == null) {
+            DraggedTask(
+                task = dragging,
+                modifier = Modifier
+                    .zIndex(4f)
+                    .offset { IntOffset(0, (dragY - boxTop - rowPx / 2f).toInt()) }
+                    .padding(start = 48.dp, end = 16.dp),
+            )
+        }
     }
 }
 
@@ -178,27 +217,62 @@ fun TaskList(
 private fun TaskRow(
     task: TaskItem,
     lifted: Boolean,
-    offset: Float,
+    hidden: Boolean,
     overdue: Boolean,
+    shift: Dp,
+    moving: Boolean,
+    holdMillis: Long,
+    holdSlop: Float,
     onToggle: () -> Unit,
     onPlace: () -> Unit,
-    onGesture: suspend androidx.compose.ui.input.pointer.PointerInputScope.() -> Unit,
+    onOpen: () -> Unit,
+    onSlotTop: (Float) -> Unit,
+    onLift: (Float) -> Unit,
+    onDrag: (Float) -> Unit,
+    onRelease: () -> Unit,
 ) {
+    val mark = task.tags.firstOrNull()
+    val tint = mark?.let { Color(it.color) }
+    val label = task.tags.joinToString(" · ") { it.name }.ifEmpty { task.projectName }
     val ink = when {
-        task.done -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
-        overdue -> Overdue
+        task.done -> (tint ?: MaterialTheme.colorScheme.onSurface).copy(alpha = 0.4f)
+        overdue -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+        tint != null -> tint
         else -> MaterialTheme.colorScheme.onSurface
     }
+    val subColor = when {
+        overdue -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+        tint != null -> tint.copy(alpha = if (task.done) 0.45f else 0.8f)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (task.done) 0.4f else 1f)
+    }
+    val openNow = rememberUpdatedState(onOpen)
+    val liftNow = rememberUpdatedState(onLift)
+    val dragNow = rememberUpdatedState(onDrag)
+    val releaseNow = rememberUpdatedState(onRelease)
+    val holdNow = rememberUpdatedState(holdMillis)
+    val slopNow = rememberUpdatedState(holdSlop)
+    val top = remember { floatArrayOf(0f) }
+    val targetPx = with(LocalDensity.current) { shift.toPx() }
+    val slide = remember { Animatable(0f) }
+    LaunchedEffect(targetPx, moving) {
+        if (moving) {
+            slide.animateTo(
+                targetPx,
+                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+            )
+        } else {
+            slide.snapTo(0f)
+        }
+    }
+    Box(Modifier.fillMaxWidth().onGloballyPositioned { onSlotTop(it.positionInRoot().y) }) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(RowHeight)
+            .graphicsLayer { translationY = if (moving) slide.value else 0f }
             .zIndex(if (lifted) 1f else 0f)
-            .graphicsLayer {
-                translationY = offset
-                shadowElevation = if (lifted) 8.dp.toPx() else 0f
-            }
-            .background(if (lifted) MaterialTheme.colorScheme.surface else Color.Transparent)
+            .alpha(if (hidden) 0f else 1f)
+            .background(if (lifted && !hidden) MaterialTheme.colorScheme.surface else Color.Transparent)
             .padding(end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -209,48 +283,94 @@ private fun TaskRow(
                 .clickable(onClick = onToggle),
             contentAlignment = Alignment.Center,
         ) {
-            CheckBox(done = task.done, color = task.projectColor)
+            CheckBox(done = task.done, color = if (overdue) null else task.projectColor)
         }
-        Column(
+        Row(
             Modifier
                 .weight(1f)
-                .pointerInput(task.id) { onGesture() },
-            verticalArrangement = Arrangement.Center,
+                .onGloballyPositioned { top[0] = it.positionInRoot().y }
+                .pointerInput(task.id) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var tapped = false
+                        var movedAway = false
+                        val slop = slopNow.value
+                        try {
+                            withTimeout(holdNow.value) {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        tapped = true
+                                        break
+                                    }
+                                    val moved = change.position - down.position
+                                    if (abs(moved.x) > slop || abs(moved.y) > slop) {
+                                        movedAway = true
+                                        break
+                                    }
+                                }
+                            }
+                        } catch (_: PointerEventTimeoutCancellationException) {
+                        }
+                        if (tapped) openNow.value()
+                        if (tapped || movedAway) return@awaitEachGesture
+                        liftNow.value(top[0] + down.position.y)
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            change.consume()
+                            dragNow.value(top[0] + change.position.y)
+                        }
+                        releaseNow.value()
+                    }
+                },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = task.title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = ink,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Text(
-                text = if (overdue) "Pasada · ${task.projectName}" else task.projectName,
-                maxLines = 1,
-                color = if (overdue) Overdue.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (task.done) 0.4f else 1f),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        Column(horizontalAlignment = Alignment.End) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                Text(
+                    text = task.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = ink,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = if (overdue) "Pasada · $label" else label,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = subColor,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             if (task.timeMinutes != null) {
                 Text(
                     text = formatTime(task.timeMinutes),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (overdue) {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(end = 8.dp),
                 )
             }
-            if (overdue) {
-                Text(
-                    text = "A este día",
-                    color = Overdue,
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier
-                        .clickable(onClick = onPlace)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            }
         }
+        if (overdue) {
+            Text(
+                text = "A este día",
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier
+                    .clickable(onClick = onPlace)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+    }
     }
 }
 
@@ -261,7 +381,7 @@ private fun CheckBox(done: Boolean, color: Int?) {
         modifier = Modifier
             .size(22.dp)
             .clip(RoundedCornerShape(6.dp))
-            .background(if (done) tint else Color.Transparent)
+            .background(if (done) tint.copy(alpha = 0.4f) else Color.Transparent)
             .borderBox(done, tint),
         contentAlignment = Alignment.Center,
     ) {
@@ -282,8 +402,30 @@ private fun Modifier.borderBox(done: Boolean, tint: Color): Modifier {
     )
 }
 
-private fun <T> MutableList<T>.swap(first: Int, second: Int) {
-    val item = this[first]
-    this[first] = this[second]
-    this[second] = item
+private fun sameGroup(ids: List<Long>, done: Map<Long, Boolean>, id: Long, raw: Int): Int {
+    val from = ids.indexOf(id)
+    if (from < 0) return raw
+    var dest = raw.coerceIn(0, ids.lastIndex)
+    val mine = done[id]
+    while (dest != from && done[ids[dest]] != mine) {
+        dest += if (dest > from) -1 else 1
+    }
+    return dest
+}
+
+@Composable
+internal fun DraggedTask(task: TaskItem, modifier: Modifier = Modifier) {
+    val mark = task.tags.firstOrNull()?.let { Color(it.color) }
+    val titleColor = mark ?: MaterialTheme.colorScheme.onSurface
+    val label = task.tags.joinToString(" · ") { it.name }.ifEmpty { task.projectName }
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Text(task.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = titleColor, style = MaterialTheme.typography.bodyLarge)
+        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = titleColor.copy(alpha = 0.75f), style = MaterialTheme.typography.bodyMedium)
+    }
 }
