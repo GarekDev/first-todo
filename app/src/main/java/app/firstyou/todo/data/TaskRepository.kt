@@ -9,17 +9,6 @@ import app.firstyou.todo.data.local.TaskTagEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
-val palette = listOf(
-    0xFFD0BCFF.toInt(),
-    0xFFF48FB1.toInt(),
-    0xFF90CAF9.toInt(),
-    0xFFA5D6A7.toInt(),
-    0xFFFFCC80.toInt(),
-    0xFFEF9A9A.toInt(),
-    0xFF80DEEA.toInt(),
-    0xFFFFAB91.toInt(),
-)
-
 class TaskRepository(
     private val database: AppDatabase,
     private val onChanged: suspend () -> Unit = {},
@@ -35,8 +24,8 @@ class TaskRepository(
             val tagById = tagRows.associateBy { it.id }
             val tagsOf = linkRows.groupBy({ it.taskId }, { tagById[it.tagId] })
             BoardData(
-                projects = projectRows.map { Project(it.id, it.name, it.color, it.position) },
-                tags = tagRows.map { Tag(it.id, it.name, it.color) },
+                projects = projectRows.map { Project(it.id, it.name, snapColor(it.color), it.position) },
+                tags = tagRows.map { Tag(it.id, it.name, snapColor(it.color)) },
                 tasks = taskRows.map { task ->
                     val project = task.projectId?.let(projectById::get)
                     TaskItem(
@@ -48,10 +37,11 @@ class TaskRepository(
                         durationMinutes = task.durationMinutes,
                         projectId = task.projectId,
                         projectName = project?.name ?: INBOX_NAME,
-                        projectColor = project?.color,
-                        tags = tagsOf[task.id].orEmpty().filterNotNull().map { Tag(it.id, it.name, it.color) },
+                        projectColor = project?.color?.let(::snapColor),
+                        tags = tagsOf[task.id].orEmpty().filterNotNull().map { Tag(it.id, it.name, snapColor(it.color)) },
                         position = task.position,
                         notes = task.notes,
+                        calendarEventId = task.calendarEventId,
                     )
                 },
             )
@@ -64,8 +54,8 @@ class TaskRepository(
         projectId: Long?,
         notes: String = "",
         extraTagIds: Set<Long> = emptySet(),
-    ) {
-        if (parsed.title.isBlank()) return
+    ): Long {
+        if (parsed.title.isBlank()) return 0
         val tagIds = parsed.tagNames.map { findOrCreateTag(it) }
         val id = tasks.insert(
             TaskEntity(
@@ -78,6 +68,36 @@ class TaskRepository(
             ),
         )
         (tagIds + extraTagIds).distinct().forEach { links.insert(TaskTagEntity(id, it)) }
+        changed()
+        return id
+    }
+
+    suspend fun one(id: Long): TaskItem? {
+        val task = tasks.get(id) ?: return null
+        val project = task.projectId?.let { projectId -> projects.all().find { it.id == projectId } }
+        val byId = tags.all().associateBy { it.id }
+        val taskTags = links.forTask(id).mapNotNull { byId[it.tagId] }.map { Tag(it.id, it.name, snapColor(it.color)) }
+        return TaskItem(
+            id = task.id,
+            title = task.title,
+            done = task.done,
+            day = task.day,
+            timeMinutes = task.timeMinutes,
+            durationMinutes = task.durationMinutes,
+            projectId = task.projectId,
+            projectName = project?.name ?: INBOX_NAME,
+            projectColor = project?.color?.let(::snapColor),
+            tags = taskTags,
+            position = task.position,
+            notes = task.notes,
+            calendarEventId = task.calendarEventId,
+        )
+    }
+
+    suspend fun setCalendarEvent(id: Long, eventId: String?) {
+        val current = tasks.get(id) ?: return
+        if (current.calendarEventId == eventId) return
+        tasks.update(current.copy(calendarEventId = eventId))
         changed()
     }
 
@@ -92,6 +112,7 @@ class TaskRepository(
                 durationMinutes = task.durationMinutes,
                 projectId = task.projectId,
                 notes = task.notes.take(NOTE_LIMIT),
+                calendarEventId = task.calendarEventId,
             ),
         )
         links.clearTask(task.id)
@@ -139,13 +160,13 @@ class TaskRepository(
         changed()
     }
 
-    suspend fun addProject(name: String): Long {
+    suspend fun addProject(name: String, color: Int): Long {
         val clean = name.trim()
         if (clean.isEmpty()) return 0
         val id = projects.insert(
             ProjectEntity(
                 name = clean,
-                color = palette[projects.all().size % palette.size],
+                color = snapColor(color),
                 position = projects.maxPosition() + 1,
             ),
         )
@@ -153,26 +174,36 @@ class TaskRepository(
         return id
     }
 
-    suspend fun addTag(name: String): Long = findOrCreateTag(name).also { changed() }
+    suspend fun updateProject(id: Long, name: String, color: Int) {
+        val current = projects.all().find { it.id == id } ?: return
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val next = snapColor(color)
+        if (current.name == clean && current.color == next) return
+        projects.update(current.copy(name = clean, color = next))
+        changed()
+    }
 
     suspend fun createTag(name: String, color: Int): Tag? {
         val clean = name.trim().removePrefix("#")
         if (clean.isEmpty()) return null
+        val next = snapColor(color)
         val existing = tags.byName(clean)
         if (existing != null) {
-            if (existing.color != color) tags.update(existing.copy(color = color))
+            if (existing.color != next) tags.update(existing.copy(color = next))
             changed()
-            return Tag(existing.id, existing.name, color)
+            return Tag(existing.id, existing.name, next)
         }
-        val id = tags.insert(TagEntity(name = clean, color = color))
+        val id = tags.insert(TagEntity(name = clean, color = next))
         changed()
-        return Tag(id, clean, color)
+        return Tag(id, clean, next)
     }
 
     suspend fun recolorTag(id: Long, color: Int) {
         val current = tags.all().find { it.id == id } ?: return
-        if (current.color == color) return
-        tags.update(current.copy(color = color))
+        val next = snapColor(color)
+        if (current.color == next) return
+        tags.update(current.copy(color = next))
         changed()
     }
 
@@ -200,6 +231,7 @@ class TaskRepository(
                     projectId = it.projectId,
                     position = it.position,
                     notes = it.notes,
+                    calendarEventId = it.calendarEventId,
                 )
             },
             links = linkRows.map { BackupLink(it.taskId, it.tagId) },
@@ -228,6 +260,7 @@ class TaskRepository(
                         projectId = it.projectId,
                         position = it.position,
                         notes = it.notes,
+                        calendarEventId = it.calendarEventId,
                     ),
                 )
             }
@@ -240,7 +273,8 @@ class TaskRepository(
         val clean = name.trim().removePrefix("#")
         if (clean.isEmpty()) return 0
         tags.byName(clean)?.let { return it.id }
-        return tags.insert(TagEntity(name = clean, color = palette[tags.all().size % palette.size]))
+        val color = eventColors[tags.all().size % eventColors.size].color
+        return tags.insert(TagEntity(name = clean, color = color))
     }
 
     private suspend fun changed() {

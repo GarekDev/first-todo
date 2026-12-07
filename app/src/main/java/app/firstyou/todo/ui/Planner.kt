@@ -78,7 +78,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.firstyou.todo.data.MARK_PURPLE
 import app.firstyou.todo.data.TaskItem
+import app.firstyou.todo.data.displayMark
 import app.firstyou.todo.data.formatTime
+import app.firstyou.todo.data.visibleLabel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -1102,8 +1104,8 @@ private fun paintTaskRows(
                 (time?.let { it.size.width + timeGap } ?: 0f)
             val max = (widthPx - check - reserved).toInt().coerceAtLeast(1)
             val limits = Constraints(maxWidth = max)
-            val label = task.tags.joinToString(" · ") { it.name }.ifEmpty { task.projectName }
-            val tint = task.tags.firstOrNull()?.let { Color(it.color) }
+            val label = visibleLabel(task)
+            val tint = displayMark(task)?.let { Color(it.color) }
             val titleColor = when {
                 task.done -> (tint ?: ink).copy(alpha = 0.4f)
                 tint != null -> tint
@@ -1138,8 +1140,7 @@ private fun paintTaskRows(
                 timeColor = muted,
                 place = place,
                 placeColor = TaskOverdue,
-                boxColor = (if (task.projectColor != null) Color(task.projectColor) else muted)
-                    .copy(alpha = if (task.done) 0.4f else 1f),
+                boxColor = muted.copy(alpha = if (task.done) 0.4f else 1f),
                 done = task.done,
             )
         }
@@ -1172,7 +1173,7 @@ private fun paintOverdueRows(
         val reserved = endPad + place.size.width + placeGap + (time?.let { it.size.width + timeGap } ?: 0f)
         val max = (widthPx - check - reserved).toInt().coerceAtLeast(1)
         val limits = Constraints(maxWidth = max)
-        val label = task.tags.joinToString(" · ") { it.name }.ifEmpty { task.projectName }
+        val label = visibleLabel(task)
         PaintedRow(
             title = measurer.measure(
                 task.title,

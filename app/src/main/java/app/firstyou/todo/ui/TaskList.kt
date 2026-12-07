@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.firstyou.todo.data.TaskItem
+import app.firstyou.todo.data.displayMark
+import app.firstyou.todo.data.visibleLabel
 import app.firstyou.todo.data.formatTime
 import app.firstyou.todo.data.isOverdue
 import java.time.LocalDate
@@ -231,9 +233,9 @@ private fun TaskRow(
     onDrag: (Float) -> Unit,
     onRelease: () -> Unit,
 ) {
-    val mark = task.tags.firstOrNull()
+    val mark = displayMark(task)
     val tint = mark?.let { Color(it.color) }
-    val label = task.tags.joinToString(" · ") { it.name }.ifEmpty { task.projectName }
+    val label = visibleLabel(task)
     val ink = when {
         task.done -> (tint ?: MaterialTheme.colorScheme.onSurface).copy(alpha = 0.4f)
         overdue -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
@@ -283,7 +285,7 @@ private fun TaskRow(
                 .clickable(onClick = onToggle),
             contentAlignment = Alignment.Center,
         ) {
-            CheckBox(done = task.done, color = if (overdue) null else task.projectColor)
+            CheckBox(done = task.done, color = null)
         }
         Row(
             Modifier
@@ -415,9 +417,9 @@ private fun sameGroup(ids: List<Long>, done: Map<Long, Boolean>, id: Long, raw: 
 
 @Composable
 internal fun DraggedTask(task: TaskItem, modifier: Modifier = Modifier) {
-    val mark = task.tags.firstOrNull()?.let { Color(it.color) }
+    val mark = displayMark(task)?.let { Color(it.color) }
     val titleColor = mark ?: MaterialTheme.colorScheme.onSurface
-    val label = task.tags.joinToString(" · ") { it.name }.ifEmpty { task.projectName }
+    val label = visibleLabel(task)
     Column(
         modifier
             .fillMaxWidth()

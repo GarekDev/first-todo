@@ -19,6 +19,68 @@ fun homeDay(task: TaskItem, today: LocalDate): LocalDate? {
     return if (!task.done && date.isBefore(today)) today else date
 }
 
+data class EventColor(val key: String, val name: String, val color: Int)
+
+val eventColors = listOf(
+    EventColor("1", "Lavanda", 0xFF7986CB.toInt()),
+    EventColor("2", "Salvia", 0xFF33B679.toInt()),
+    EventColor("3", "Uva", 0xFF8E24AA.toInt()),
+    EventColor("4", "Flamingo", 0xFFE67C73.toInt()),
+    EventColor("5", "Plátano", 0xFFF6BF26.toInt()),
+    EventColor("6", "Mandarina", 0xFFF4511E.toInt()),
+    EventColor("7", "Pavo real", 0xFF039BE5.toInt()),
+    EventColor("8", "Grafito", 0xFF616161.toInt()),
+    EventColor("9", "Arándano", 0xFF3F51B5.toInt()),
+    EventColor("10", "Albahaca", 0xFF0B8043.toInt()),
+    EventColor("11", "Tomate", 0xFFD50000.toInt()),
+)
+
+fun snapColor(color: Int): Int {
+    eventColors.find { it.color == color }?.let { return it.color }
+    return eventColors.minBy { colorDistance(color, it.color) }.color
+}
+
+fun eventColorKey(color: Int): String {
+    val snapped = snapColor(color)
+    return eventColors.first { it.color == snapped }.key
+}
+
+fun displayMark(task: TaskItem): Tag? {
+    if (task.projectId != null) {
+        val color = task.projectColor ?: return null
+        return Tag(0, task.projectName, snapColor(color))
+    }
+    val tag = task.tags.firstOrNull() ?: return null
+    return tag.copy(color = snapColor(tag.color))
+}
+
+fun visibleLabel(task: TaskItem): String {
+    if (task.projectId != null) return task.projectName
+    return task.tags.joinToString(" · ") { it.name }.ifEmpty { task.projectName }
+}
+
+fun calendarText(task: TaskItem): String {
+    val label = if (task.projectId != null) task.projectName else task.tags.joinToString(" · ") { it.name }
+    val note = task.notes.trim()
+    return when {
+        label.isEmpty() -> note
+        note.isEmpty() -> label
+        else -> "$label\n$note"
+    }
+}
+
+private fun colorDistance(left: Int, right: Int): Int {
+    fun channel(value: Int, shift: Int) = (value shr shift) and 0xFF
+    val red = channel(left, 16) - channel(right, 16)
+    val green = channel(left, 8) - channel(right, 8)
+    val blue = channel(left, 0) - channel(right, 0)
+    return red * red + green * green + blue * blue
+}
+
+fun mirrorsToCalendar(done: Boolean, day: LocalDate?, today: LocalDate): Boolean {
+    return !done && day != null && !day.isBefore(today)
+}
+
 fun isOverdue(task: TaskItem, today: LocalDate): Boolean {
     val date = task.day ?: return false
     return !task.done && date.isBefore(today)

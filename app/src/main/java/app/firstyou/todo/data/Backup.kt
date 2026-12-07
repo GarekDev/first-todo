@@ -31,6 +31,7 @@ data class BackupTask(
     val projectId: Long? = null,
     val position: Int,
     val notes: String = "",
+    val calendarEventId: String? = null,
 )
 
 @Serializable

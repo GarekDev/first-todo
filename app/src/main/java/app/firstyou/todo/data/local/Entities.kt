@@ -43,6 +43,7 @@ data class TaskEntity(
     val projectId: Long? = null,
     val position: Int = 0,
     val notes: String = "",
+    val calendarEventId: String? = null,
 )
 
 @Entity(

@@ -1,8 +1,12 @@
 package app.firstyou.todo.data
 
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TodoLogicTest {
@@ -107,6 +111,74 @@ class TodoLogicTest {
         assertEquals(listOf("Hoy", "Atrasada", "Mañana", "Nada pendiente"), lines.map { it.title })
     }
 
+    @Test
+    fun calendarUsesTheListNameAndAnExactColor() {
+        val lavender = eventColors.first { it.key == "1" }
+        val tomato = eventColors.first { it.key == "11" }
+        assertEquals(lavender.color, snapColor(0xFFD0BCFF.toInt()))
+        assertEquals("1", eventColorKey(lavender.color))
+        assertEquals("1", eventColorKey(0xFFD0BCFF.toInt()))
+        assertEquals("11", eventColorKey(tomato.color))
+        val listed = task(
+            id = 1,
+            title = "Pan",
+            projectId = 4,
+            projectName = "Casa",
+            projectColor = lavender.color,
+            notes = "traer",
+        )
+        assertEquals("Casa\ntraer", calendarText(listed))
+        assertEquals("Casa", displayMark(listed)?.name)
+        assertEquals(lavender.color, displayMark(listed)?.color)
+        val tagged = task(
+            id = 2,
+            title = "Pan",
+            notes = "traer",
+            tags = listOf(Tag(1, "casa", lavender.color), Tag(2, "urgente", tomato.color)),
+        )
+        assertEquals("casa · urgente\ntraer", calendarText(tagged))
+        assertEquals("solo nota", calendarText(task(3, "Suelta", notes = "solo nota")))
+        val undated = task(4, "Meta", day = null, projectId = 4, projectColor = lavender.color)
+        assertTrue(tasksForDay(listOf(undated), today).isEmpty())
+        assertFalse(mirrorsToCalendar(false, undated.day, today))
+        val dated = undated.copy(day = today, title = "Meta con día")
+        assertEquals(listOf("Meta con día"), tasksForDay(listOf(dated), today).map { it.title })
+        assertEquals("Casa", visibleLabel(dated))
+    }
+
+    @Test
+    fun calendarKeepsPendingTasksFromTodayOn() {
+        val today = LocalDate.of(2026, 12, 6)
+        assertFalse(mirrorsToCalendar(done = false, day = null, today = today))
+        assertFalse(mirrorsToCalendar(done = true, day = today, today = today))
+        assertFalse(mirrorsToCalendar(done = false, day = today.minusDays(1), today = today))
+        assertTrue(mirrorsToCalendar(done = false, day = today, today = today))
+        assertTrue(mirrorsToCalendar(done = false, day = today.plusDays(2), today = today))
+    }
+
+    @Test
+    fun eventWindowIsAllDayWithoutATime() {
+        val day = LocalDate.of(2026, 12, 6)
+        val window = eventWindow(day, null, 90, ZoneId.of("America/Mexico_City"))
+        assertTrue(window.allDay)
+        assertEquals(day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), window.startMillis)
+        assertEquals(day.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), window.endMillis)
+    }
+
+    @Test
+    fun eventWindowUsesTheDurationOrThirtyMinutes() {
+        val zone = ZoneId.of("America/Mexico_City")
+        val day = LocalDate.of(2026, 12, 6)
+        val timed = eventWindow(day, 16 * 60, 45, zone)
+        val start = day.atTime(16, 0).atZone(zone).toInstant().toEpochMilli()
+        assertFalse(timed.allDay)
+        assertEquals(start, timed.startMillis)
+        assertEquals(start + 45 * 60_000L, timed.endMillis)
+        val fallback = eventWindow(day, 9 * 60, null, zone)
+        val nine = day.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(nine + 30 * 60_000L, fallback.endMillis)
+    }
+
     private fun task(
         id: Long,
         title: String,
@@ -116,6 +188,10 @@ class TodoLogicTest {
         time: Int? = null,
         duration: Int? = null,
         position: Int = id.toInt(),
+        projectName: String = if (projectId == null) INBOX_NAME else "Casa",
+        projectColor: Int? = null,
+        tags: List<Tag> = emptyList(),
+        notes: String = "",
     ) = TaskItem(
         id = id,
         title = title,
@@ -124,9 +200,10 @@ class TodoLogicTest {
         timeMinutes = time,
         durationMinutes = duration,
         projectId = projectId,
-        projectName = if (projectId == null) INBOX_NAME else "Casa",
-        projectColor = null,
-        tags = emptyList(),
+        projectName = projectName,
+        projectColor = projectColor,
+        tags = tags,
         position = position,
+        notes = notes,
     )
 }

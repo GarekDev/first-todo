@@ -28,6 +28,7 @@ data class TaskItem(
     val tags: List<Tag>,
     val position: Int,
     val notes: String = "",
+    val calendarEventId: String? = null,
 )
 
 const val INBOX_NAME = "Bandeja"

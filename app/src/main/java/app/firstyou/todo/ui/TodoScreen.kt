@@ -1,5 +1,6 @@
 package app.firstyou.todo.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,14 +18,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
@@ -42,10 +48,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.firstyou.todo.data.MARK_PURPLE
+import app.firstyou.todo.data.eventColors
+import app.firstyou.todo.data.snapColor
 import app.firstyou.todo.data.TaskItem
 import app.firstyou.todo.data.inboxTasks
 import app.firstyou.todo.data.projectTasks
@@ -59,6 +70,10 @@ import java.time.LocalDate
 @Composable
 fun TodoScreen(state: TodoUi, viewModel: TodoViewModel) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
+    var editingList by remember { mutableStateOf(false) }
+    LaunchedEffect(state.place, state.projectId) {
+        if (state.place != Place.PROJECT) editingList = false
+    }
     LaunchedEffect(state.drawer) {
         if (state.drawer && drawerState.isClosed) drawerState.open()
         if (!state.drawer && drawerState.isOpen) drawerState.close()
@@ -77,12 +92,28 @@ fun TodoScreen(state: TodoUi, viewModel: TodoViewModel) {
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 if (state.place != Place.PLANNER) {
-                    Text(
-                        text = screenTitle(state),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                    )
+                    val list = if (state.place == Place.PROJECT) {
+                        state.projects.find { it.id == state.projectId }
+                    } else {
+                        null
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = screenTitle(state),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = list?.let { Color(snapColor(it.color)) } ?: Color.Unspecified,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (list != null) {
+                            IconButton(onClick = { editingList = true }) {
+                                Icon(Icons.Outlined.Edit, contentDescription = "Editar lista", tint = Color(snapColor(list.color)))
+                            }
+                        }
+                    }
                 }
                 if (state.loading) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -101,8 +132,10 @@ fun TodoScreen(state: TodoUi, viewModel: TodoViewModel) {
                 tags = state.tags,
                 initialDay = state.quickDay,
                 initialProject = state.quickProject,
-                onAdd = { text, day, project, notes, tagIds ->
-                    viewModel.addQuick(text, day, project, notes, tagIds)
+                showDay = state.place != Place.PLANNER,
+                calendarReady = state.settings.calendarOn && state.settings.calendarId != null,
+                onAdd = { text, day, project, notes, tagIds, onCalendar ->
+                    viewModel.addQuick(text, day, project, notes, tagIds, onCalendar)
                 },
                 onCreateTag = viewModel::createTag,
                 onDeleteTag = viewModel::deleteTag,
@@ -117,12 +150,24 @@ fun TodoScreen(state: TodoUi, viewModel: TodoViewModel) {
                 editing,
                 state.projects,
                 state.tags,
+                state.settings.calendarOn && state.settings.calendarId != null,
                 viewModel::saveTask,
                 { viewModel.delete(editing.id) },
                 viewModel::createTag,
                 viewModel::recolorTag,
                 viewModel::deleteTag,
             )
+        }
+    }
+    val listEditor = state.projects.find { it.id == state.projectId }?.takeIf {
+        editingList && state.place == Place.PROJECT
+    }
+    if (listEditor != null) {
+        ModalBottomSheet(onDismissRequest = { editingList = false }) {
+            EditListSheet(listEditor.name, listEditor.color) { name, color ->
+                viewModel.saveList(listEditor.id, name, color)
+                editingList = false
+            }
         }
     }
     state.notice?.let { text ->
@@ -168,6 +213,9 @@ private fun Board(state: TodoUi, viewModel: TodoViewModel, modifier: Modifier) {
                 onDark = viewModel::setDark,
                 onAccent = viewModel::setAccent,
                 onCapacity = viewModel::setCapacity,
+                onCalendarOff = viewModel::disableCalendar,
+                onCalendarId = viewModel::chooseCalendar,
+                loadCalendars = viewModel::phoneCalendars,
                 exportJson = viewModel::exportJson,
                 onImport = viewModel::importJson,
             )
@@ -217,29 +265,69 @@ private fun screenTitle(state: TodoUi): String = when (state.place) {
     Place.CALENDAR -> "Calendario"
     Place.SEARCH -> "Buscar"
     Place.SETTINGS -> "Ajustes"
-    Place.PROJECT -> state.projects.find { it.id == state.projectId }?.name ?: "Proyecto"
+    Place.PROJECT -> state.projects.find { it.id == state.projectId }?.name ?: "Lista"
     Place.TAG -> state.tags.find { it.id == state.tagId }?.let { "#${it.name}" } ?: "Etiqueta"
 }
 
 @Composable
+private fun EditListSheet(name: String, color: Int, onSave: (String, Int) -> Unit) {
+    var nextName by remember { mutableStateOf(name) }
+    var nextColor by remember { mutableStateOf(color) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp),
+    ) {
+        Text("Editar lista", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(
+            value = nextName,
+            onValueChange = { nextName = it },
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            label = { Text("Nombre") },
+            singleLine = true,
+        )
+        Text("Color", modifier = Modifier.padding(top = 16.dp))
+        EventColorDots(nextColor) { nextColor = it }
+        SheetButton("Guardar") {
+            if (nextName.isBlank()) return@SheetButton
+            onSave(nextName.trim(), nextColor)
+        }
+    }
+}
+
+@Composable
 private fun AppDrawer(state: TodoUi, viewModel: TodoViewModel) {
-    var naming by remember { mutableStateOf<String?>(null) }
+    var creating by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
-    if (naming != null) {
+    var color by remember { mutableStateOf(eventColors.first().color) }
+    if (creating) {
         AlertDialog(
-            onDismissRequest = { naming = null },
-            title = { Text(if (naming == "proyecto") "Proyecto" else "Etiqueta") },
+            onDismissRequest = { creating = false },
+            title = { Text("Crear lista") },
             text = {
-                OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true)
+                Column {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Nombre") },
+                        singleLine = true,
+                    )
+                    EventColorDots(color) { color = it }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (naming == "proyecto") viewModel.addProject(name) else viewModel.addTag(name)
+                    if (name.isBlank()) return@TextButton
+                    viewModel.addList(name, color)
                     name = ""
-                    naming = null
+                    color = eventColors.first().color
+                    creating = false
                 }) { Text("Crear") }
             },
-            dismissButton = { TextButton(onClick = { naming = null }) { Text("Cancelar") } },
+            dismissButton = { TextButton(onClick = { creating = false }) { Text("Cancelar") } },
         )
     }
     ModalDrawerSheet {
@@ -248,20 +336,53 @@ private fun AppDrawer(state: TodoUi, viewModel: TodoViewModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 28.dp),
         ) {
-            DrawerLine("Hoy") { viewModel.go(Place.TODAY) }
-            DrawerLine("Bandeja de entrada") { viewModel.go(Place.INBOX) }
-            DrawerLine("Planificador") { viewModel.go(Place.PLANNER) }
-            DrawerLine("Calendario") { viewModel.go(Place.CALENDAR) }
-            Text("Proyectos", modifier = Modifier.padding(start = 12.dp, top = 18.dp, bottom = 4.dp), fontWeight = FontWeight.SemiBold)
+            Text(
+                "Listas",
+                modifier = Modifier.padding(start = 12.dp, bottom = 12.dp),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Button(
+                onClick = { creating = true },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp),
+            ) { Text("Crear lista") }
+            if (state.projects.isEmpty()) {
+                Text(
+                    "Todavía no hay listas",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             state.projects.forEach { project ->
-                DrawerLine(project.name) { viewModel.openProject(project.id) }
+                val pending = state.tasks.count { it.projectId == project.id && !it.done }
+                val countLabel = if (pending == 1) "1 pendiente" else "$pending pendientes"
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable { viewModel.openProject(project.id) }
+                        .semantics { contentDescription = "${project.name}, $countLabel" }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(Color(snapColor(project.color))),
+                    )
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(project.name, style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            countLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
-            TextButton(onClick = { name = ""; naming = "proyecto" }) { Text("+ Proyecto") }
-            Text("Etiquetas", modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp), fontWeight = FontWeight.SemiBold)
-            state.tags.forEach { tag ->
-                DrawerLine("#${tag.name}") { viewModel.openTag(tag.id) }
-            }
-            TextButton(onClick = { name = ""; naming = "etiqueta" }) { Text("+ Etiqueta") }
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+            DrawerLine("Bandeja") { viewModel.go(Place.INBOX) }
             DrawerLine("Buscar") { viewModel.go(Place.SEARCH) }
             DrawerLine("Ajustes") { viewModel.go(Place.SETTINGS) }
         }
@@ -305,7 +426,9 @@ private fun BottomBar(state: TodoUi, viewModel: TodoViewModel) {
                 }
             }
             BarItem(Icons.Outlined.CalendarMonth, "Calendario", state.place == Place.CALENDAR) { viewModel.go(Place.CALENDAR) }
-            BarItem(Icons.Outlined.Menu, "Menú", state.drawer) { viewModel.drawer(true) }
+            BarItem(Icons.AutoMirrored.Outlined.FormatListBulleted, "Listas", state.drawer || state.place == Place.PROJECT) {
+                viewModel.drawer(true)
+            }
         }
     }
 }

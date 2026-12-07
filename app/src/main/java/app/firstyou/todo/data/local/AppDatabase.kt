@@ -18,7 +18,7 @@ class DateConverters {
 
 @Database(
     entities = [ProjectEntity::class, TagEntity::class, TaskEntity::class, TaskTagEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 @TypeConverters(DateConverters::class)
@@ -32,5 +32,11 @@ abstract class AppDatabase : RoomDatabase() {
 val Migration1To2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE tasks ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+val Migration2To3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE tasks ADD COLUMN calendarEventId TEXT")
     }
 }
